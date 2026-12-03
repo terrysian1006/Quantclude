@@ -2,15 +2,38 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-Quantclude is a skeptical AI research assistant for the Taiwan stock market. It reads financial news and my own backtest reports, checks every number against the source with code, and explains the result in plain Chinese. It does not trade and does not recommend stocks.
+Quantclude is an AI research assistant that checks analyst target-price news on Taiwan stocks. It reads financial news and my research notes, checks with code that every number really appears in the source, and explains the results in plain language. It does not trade and does not recommend stocks.
 
-**Status: in progress (November 2026).** A self-initiated project that is also my final project for a Generative AI course.
+**Status: in progress (December 2026).** A self-initiated project that is also my final project for a Generative AI course.
+
+> For academic research and learning only. Not investment advice. See the [legal notice](#legal-notice) at the end.
+
+## Contents
+
+- [Why I built it](#why-i-built-it)
+- [Design principles](#design-principles)
+- [What it does now](#what-it-does-now)
+  - [1. Research assistant (RAG)](#1-research-assistant-rag)
+  - [2. Analyst target-price check (pilot: TSMC)](#2-analyst-target-price-check-pilot-tsmc)
+  - [3. Ask Quantclude: the model picks the tools](#3-ask-quantclude-the-model-picks-the-tools)
+  - [4. Measuring the AI (eval)](#4-measuring-the-ai-eval)
+- [A finding: spliced headlines](#a-finding-spliced-headlines)
+- [Progress](#progress)
+- [Run it](#run-it)
+- [Files](#files)
+- [Related work](#related-work)
+- [Data, privacy and copyright](#data-privacy-and-copyright)
+- [AI use](#ai-use)
+- [References](#references)
+- [Legal notice](#legal-notice)
 
 ## Why I built it
 
-- Friends, TV programs and social media pass around stock-picking rules and analyst target prices that most people cannot test.
-- General-purpose AI tools can make up numbers when asked to judge a strategy or a news story.
-- In my own backtesting system, 9 popular short-term strategies across 5 holding periods on about 1,100 TWSE-listed stocks gave 45 combinations, and none beat the market after costs. I wanted an assistant that checks the next claim the same careful way.
+- Friends, TV programs and social media pass around stock target prices that most people cannot check for themselves.
+- General-purpose AI tools can make up numbers when asked whether a news story was right.
+- I wanted to know what actually happened after target-price news came out: did the stock reach the target, and how did buying after the news compare with buying 0050 on the same day?
+
+So I built an assistant that checks every news item with the same method and explains the results in plain language.
 
 ## Design principles
 
@@ -25,7 +48,7 @@ Each answer ends with a short code-checked credibility checklist called a *Quanc
 ## What it does now
 
 ### 1. Research assistant (RAG)
-Answers questions about my notes and backtest reports, with cited sources. A fixed set of 20 questions checks that retrieval finds the right file. In the web app, searching the notes is now one of the tools that *Ask Quantclude* can choose (section 3).
+Answers questions about my research notes, with cited sources. A fixed set of 20 questions checks that retrieval finds the right file. In the web app, searching the notes is now one of the tools that *Ask Quantclude* can choose (section 3).
 
 ### 2. Analyst target-price check (pilot: TSMC)
 From a news item to a verdict:
@@ -47,7 +70,7 @@ Filters (stock, broker, date range, rating) drive a table with one row per news 
 - 32 of the 45 items are less than a year old; 9 of those have already reached their target.
 - Buying TSMC at the next day's open returned more than buying 0050 on the same day for 32 of the 45 items. TSMC is a large part of 0050, so the two lines stay close.
 
-These are facts about one strong period for TSMC, with many overlapping news dates, so they say little about other periods. Full report: `knowledge/results/TARGET_PRICE_REPORT.md`.
+These are only facts about a period when TSMC rose sharply. Most of the news is from 2026, and many items are less than a year old. Several brokers often change their targets after the same earnings call, so the dates cluster and overlap. The results therefore do not represent other periods and cannot show which broker is more accurate. Full report: `knowledge/results/TARGET_PRICE_REPORT.md`.
 
 The first version also tested trading rules of my own against 0050. I removed them from the public tool because those rules were my own assumptions; they are kept in `archive/` for my private research.
 
@@ -59,7 +82,21 @@ One question box in the web app. The model plans which tools to use, up to four 
 - **The answer is checked too.** It may only use numbers from tool results, each cited as [tool n], and is checked for prediction words. If it fails, the model rewrites it once (reflection). A Quanclusion checklist closes it.
 - If the model cannot be reached, a keyword-rule planner takes over, so the app still works offline.
 
-The exam has 12 questions whose expected tools were written before any run (`data/agent_questions.csv`). Each is scored on the first step, the tool order, the arguments, finishing within the step limit, and whether the answer passes the checks, against the keyword-rule baseline. So far it has been tested with a stand-in model only; the real-model score will be added here.
+The exam has 12 questions whose expected tools were written before any run (`data/agent_questions.csv`). Each is scored on the first step, the tool order, the arguments, finishing within the step limit, and whether the answer passes the checks, against the keyword-rule baseline. From 30 November to 2 December I ran it 5 times with a real model (Groq gpt-oss-120b), two runs per version; the table lists the 4 runs after the first fixes. The keyword rules were written on these same 12 questions, so their score is optimistic:
+
+| Version | First step right | Answer passed the checks | Same tools in both runs |
+|---|---|---|---|
+| 1 Dec morning, after the first round of fixes | 11 and 12 of 12 | 10 and 12 of 12 | 9 of 12 |
+| 1 Dec evening, date handling fixed and format logging added | 10 and 10 of 12 | 11 and 11 of 12 | 10 of 12 |
+| 2 Dec early morning, plain text accepted as the answer, direct Groq call, "method questions check the notes first" | 11 and 11 of 12 | 10 and 11 of 12 | 10 of 12 |
+| 2 Dec noon, empty replies re-asked, date check fixed | 11 and 12 of 12 | 12 and 11 of 12 | 11 of 12 |
+| Keyword rules | 12 of 12 | 12 of 12 | n/a |
+
+- With only 12 questions, one question is about 8 percentage points, so the differences between versions are within run-to-run noise.
+- The answer check works: it blocked figures the model computed or made up (33%, 1045, 2280), and share prices the model wrote from memory (1045, 1065, 2300). The tools never returned any of these numbers.
+- The most common problem was format. After a tool result, the model often answered in plain text instead of the required JSON, so plain text after a tool call is now taken as the answer and still checked. The other problem was empty replies: the model stopped normally, well under its token limit, but put no answer in the reply, so empty replies are now re-asked. Format problems fell from 15 to 3, and the latest run had one empty reply, recovered on the second ask.
+- The check itself can be wrong: two answers wrote dates with a non-breaking hyphen, which my check did not recognise, so correct answers were blocked. This is fixed.
+- These 12 questions have been used for 5 rounds of prompt tuning, so they are now a practice exam and will not be used for tuning again. A fair score needs a new blind exam written before the next run.
 
 ### 4. Measuring the AI (eval)
 The extraction step is scored against an answer key I filled in by hand.
@@ -101,11 +138,9 @@ This is a kind of *incongruent headline*, a headline that does not match its art
 
 ## Progress
 
-- [x] Data pipeline and SQLite database: 10 years (2016–2026) of daily prices, institutional flows and margin data (kept locally, not in this repository)
-- [x] Backtesting engine: next-day entry, costs, in-sample and out-of-sample split, Newey-West t-tests, random-pick comparison, Bonferroni correction (private repository)
 - [x] Project proposal and concept diagram
 - [x] Stage 1: chat interface, knowledge base (RAG) with sources, 20-question retrieval check
-- [ ] Stage 2: tools that read results
+- [x] Stage 2: tools that read results
   - [x] Target-price tool (TSMC pilot)
   - [x] LLM news extraction with code checks, retry and human review
   - [x] Extraction eval on the practice exam, plus controlled experiments
@@ -113,9 +148,12 @@ This is a kind of *incongruent headline*, a headline that does not match its art
   - [x] Blind-exam score for prompt v3: 15 of 15
   - [x] Real-data run of the target-price tool (49 TSMC news items)
   - [x] Target-price tool v2: facts only, interactive charts and filters (first real-data run on 28 November)
-  - [x] Tool planning: the model picks one of six tools and code checks every call, with a 12-question exam against a keyword baseline (built on 28 November, tested with a stand-in model; real run pending)
-- [ ] Stage 3: self-audit step and a fixed set of test questions
-- [ ] Stage 4: project website and demo video
+  - [x] Tool planning: the model picks from six tools and code checks every call, with a 12-question exam against a keyword baseline (built on 28 November; 5 real-model runs from 30 November to 2 December, scores in section 3)
+- [ ] Stage 3: self-review and new exams
+  - [ ] A new blind exam for tool planning (questions and expected tools written and frozen first; each version runs once)
+  - [ ] A second AI as reviewer, looking for unsupported claims in the answer; about 10 deliberately leading questions to count errors before and after adding it
+  - [ ] Checking news against Bloomberg's broker target-price records: how many days the news lags the broker record, and how many target changes the news never reported (not run yet; only statistics I compute will be published)
+- [ ] Stage 4: project website and demo video; once the repository is public, Colab will download the project straight from GitHub
 
 ## Run it
 
@@ -132,17 +170,18 @@ This is a kind of *incongruent headline*, a headline that does not match its art
 
 | Path | What it is |
 |---|---|
+| `AGENTS.md` (and `CLAUDE.md`, a pointer to it) | Rules for AI coding assistants working on this project: what not to touch, how AI and code split the work, how to add tools and run evals |
 | `quantclude.ipynb` | Build the knowledge base, check retrieval, open the chat |
 | `app.py` | Web app (also for Hugging Face Spaces). Tabs: check a news item, target-price news overview, ask Quantclude (the model picks the tools), how it works |
 | `assistant/settings.py` | All settings: model, prompt version, folders, rules |
 | `assistant/knowledge.py` | Retrieval: load notes, split by heading, TF-IDF or embeddings |
-| `assistant/prompts.py`, `chat.py`, `interface.py` | Persona, prompt building, model call, Gradio interface |
+| `assistant/prompts.py`, `chat.py`, `interface.py` | Persona, prompt building, model call (tool planning calls Groq directly and records the finish reason and token use), Gradio interface |
 | `assistant/checks.py` | The 20 retrieval questions |
 | `assistant/extraction.py` | LLM extraction, code checks, retry, review sorting, rule-based baseline, scoring. Prompt versions v1, v2, v2_rules, v3 |
 | `assistant/verify.py` | From a confirmed claim to tool results, plain-language conclusion and Quanclusion |
 | `extraction_eval.ipynb` | Accuracy: rules vs LLM first try vs LLM with checks; runs twice and sorts items for review |
 | `extraction_experiments.ipynb` | One-change-at-a-time experiments, counting items fixed or broken versus the baseline |
-| `fetch_articles.ipynb`, `assistant/fetch_article.py` | Fetch article text from links (code fetches, the LLM only reads). Fetched text stays private |
+| `fetch_articles.ipynb`, `assistant/fetch_article.py` | Fetch article text from links (code fetches, the LLM only reads). Fetched text stays private. Yahoo and the United Daily News group do not allow this, so the code skips them and asks you to paste the text |
 | `collect_news.ipynb`, `assistant/news_search.py` | Build a candidate list from Google News (titles and links only) and blank answer files |
 | `target_price.ipynb`, `assistant/target_price.py` | What happened after each news item: entry price, return to date, target reached or not, filters, same-day comparison |
 | `assistant/charts.py` | The two interactive Plotly charts |
@@ -173,6 +212,6 @@ Most code was written together with Claude under my direction. I chose the resea
 - Chesney, S., Liakata, M., Poesio, M., & Purver, M. (2017). Incongruent headlines: Yet another way to mislead your readers. *Proceedings of the 2017 EMNLP Workshop: Natural Language Processing meets Journalism*, 56–61. https://aclanthology.org/W17-4210/
 - Bradshaw, M. T., Brown, L. D., & Huang, K. (2013). Do sell-side analysts exhibit differential target price forecasting ability? *Review of Accounting Studies*, 18(4), 930–955. A US study in which 64% of 12-month targets were reached at some point within the year. My tool counts a target as reached the same way.
 
-## Disclaimer
+## Legal notice
 
-For research and learning only. Not investment advice.
+This project is for academic research and learning only. Nothing in it, including explanations written by the AI, is investment advice. The full legal notice (not investment advice, the nature of AI output, data sources and licences, how data is collected, copyright and trademarks, privacy, limitation of liability) is in [LEGAL.md](LEGAL.md) ([繁體中文](LEGAL.zh-TW.md)), and can also be opened at the bottom of the web app.
