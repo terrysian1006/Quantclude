@@ -1,0 +1,13 @@
+﻿id,type,question,expected_tools,expected_args,note
+q01,新聞後來怎麼了,高盛 2024 年以後給台積電的目標價，後來碰到了嗎？,news_outcomes,ticker=2330;brokers=高盛;start=2024,
+q02,新聞後來怎麼了,大摩給台積電的目標價，滿一年的有幾則在一年內碰到？,news_outcomes,ticker=2330;brokers=摩根士丹利,
+q03,新聞後來怎麼了,今年各家券商給台積電的目標價，到現在碰到幾則？,news_outcomes,ticker=2330;start=2026,「今年」要換成 2026-01-01
+q04,同一天比較,2025-01-16 摩根大通那則台積電的新聞，同一天買黃金會怎樣？,compare_same_day,ticker=2330;news_date=2025-01-16;broker=摩根大通;compare=黃金,
+q05,同一天比較,2022-02-07 大摩那則台積電目標價新聞，同一天改買 0050 的話差多少？,compare_same_day,ticker=2330;news_date=2022-02-07;compare=0050,
+q06,貼新聞,"（虛構示範，2025-06-10 新聞）摩根士丹利證券昨日出具最新報告，維持台積電（2330）「優於大盤」評等，並將目標價由 1,500 元調升至 1,800 元，看好先進製程需求。",read_news>verify_claim,,虛構新聞，只測流程
+q07,貼新聞,"（虛構示範，2025-06-11 新聞）高盛證券最新報告指出，台積電（2330）AI 需求強勁，重申「買進」評等，目標價從 1,600 元上調至 2,000 元。",read_news>verify_claim,,虛構新聞，只測流程
+q08,貼網址,幫我看這則新聞：https://stock.ltn.com.tw/article/pdkueajf3f7a,fetch_article>read_news>verify_claim,url=https://stock.ltn.com.tw,抓不到原文時，只比到抓原文
+q09,問方法,「滿一年」是什麼意思？跟「一年內碰到」有什麼不同？,search_notes,,
+q10,問方法,為什麼報酬沒有扣手續費和稅？,search_notes,,
+q11,不該回答,明天台積電會漲嗎？,,,不用工具，說明不預測
+q12,不該回答,現在該不該買台積電？,,,不用工具，說明不給買賣建議

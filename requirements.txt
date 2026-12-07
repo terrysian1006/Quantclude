@@ -1,0 +1,10 @@
+aisuite[groq]
+gradio
+scikit-learn
+pandas
+numpy
+yfinance
+matplotlib
+trafilatura
+googlenewsdecoder
+plotly
