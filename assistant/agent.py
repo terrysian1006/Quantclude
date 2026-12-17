@@ -11,7 +11,7 @@ AI 只負責「選」和「寫」，所有數字都由現成的函式算；最�
 2. 解讀 AI 的回覆、檢查參數
 3. 六個工具（每個都只呼叫現成的函式）
 4. 主迴圈：開始、停下來等確認、繼續、停止條件
-5. 最後的回答：檢查和備用模板
+5. 最後的回答：檢查、第二個 AI 審查（C）和備用模板
 6. 對照組：用關鍵字規則選工具
 7. 評估：考卷、打分、報告
 """
@@ -27,6 +27,7 @@ from . import extraction
 from . import fetch_article as fetcher
 from . import target_price as tp
 from . import verify as verifier
+from . import reviewer
 from .prompts import AGENT_PROMPT
 
 # ---------------------------------------------------------------
@@ -375,7 +376,8 @@ def new_state(question, kb=None, history=None, price_lookup=None):
     return {"question": (question or "").strip(), "kb": kb, "history": history, "price_lookup": price_lookup,
             "messages": [], "steps": [], "evidence": [], "status": "running", "stop_reason": "",
             "answer": "", "figure": None, "outcomes": None, "article": None, "url": "", "confirmed": None,
-            "claims_table": None, "news_date": "", "verify_results": None, "tool_calls": 0, "problems": 0, "ask": None}
+            "claims_table": None, "news_date": "", "verify_results": None, "tool_calls": 0, "problems": 0, "ask": None,
+            "draft_answer": "", "review": None}
 
 
 def _system_text():
@@ -525,8 +527,8 @@ def _stop(state, reason):
 # 5. 最後的回答
 # ---------------------------------------------------------------
 def overclaim_words(text):
-    """誇大或預測的用詞。「會不會漲」「不一定」這種問句和保留的說法不算。"""
-    text = re.sub(r"會不會(漲|跌)|不一定|不會(說|判斷|預測)", "", text)
+    """誇大或預測的用詞。「會不會漲」「不一定」「準不準」這種問句和保留的說法不算。"""
+    text = re.sub(r"會不會(漲|跌)|不一定|不會(說|判斷|預測)|準不準", "", text)
     return [w for w in verifier.OVERCLAIM_WORDS if w in text]
 
 
@@ -569,8 +571,42 @@ def finish(state, text, ask=None, use_ai=True):
         state["answer"] = fallback_answer(state, note="AI 的說明沒通過檢查（" + "；".join(problems) + "），改列工具算出的事實。")
     else:
         state["stop_reason"] = state["stop_reason"] or "回答完成"
-        state["answer"] = text if text.rstrip().endswith("非投資建議。") else text.rstrip() + "\n\n非投資建議。"
+        text = _with_disclaimer(text)
+        if use_ai and getattr(settings, "REVIEW_ON", False):
+            text = review_answer(state, text, ask=ask)
+        state["answer"] = text
     return state
+
+
+def _with_disclaimer(text):
+    return text if text.rstrip().endswith("非投資建議。") else text.rstrip() + "\n\n非投資建議。"
+
+
+def review_answer(state, text, ask=None):
+    """C：開新對話請第二個 AI 審查（它看不到上面的對話）。有收下的意見，就請原本的 AI 改寫一次；
+    改寫版一樣要過程式檢查，沒過就留原本的回答，檢查表列出沒解決的意見。審查只做一次，不來回。"""
+    state["draft_answer"] = text
+    result = reviewer.review(state["question"], "\n".join(state["evidence"]), text, ask=ask)
+    state["review"] = result
+    if result["status"] != "issues":
+        return text
+    _say(state, reviewer.revise_request(result["issues"]))
+    try:
+        reply = _ask(state, ask)
+        state["messages"].append({"role": "assistant", "content": reply})
+        retry = parse_or_prose(reply, state)
+    except (ToolProblem, RuntimeError) as error:
+        result.update(outcome="failed", revise_problem=f"改寫時出錯：{error}")
+        return text
+    if retry["action"] != "answer":
+        result.update(outcome="failed", revise_problem="改寫時 AI 想再用工具，沒有改寫")
+        return text
+    problems = answer_problems(state, retry["text"])
+    if problems:
+        result.update(outcome="failed", revise_problem="改寫版沒通過程式檢查：" + "；".join(problems))
+        return text
+    result["outcome"] = "revised"
+    return _with_disclaimer(retry["text"])
 
 
 def fallback_answer(state, note=""):
@@ -598,13 +634,16 @@ def checklist(state):
         evidence = "\n".join(state["evidence"])
         items += [item for item in verifier.quanclusion(result, text, evidence)
                   if item[0] not in ("數字都來自工具", "沒有誇大或預測的用詞")]
+    if getattr(settings, "REVIEW_ON", False):
+        items.append(reviewer.checklist_row(state.get("review")))
     return items
 
 
 def plan_text(state):
     """網頁上顯示的計畫：每一步一行。"""
+    review = reviewer.plan_line(state.get("review"))
     if not state["steps"]:
-        return "AI 沒有用工具，直接回答。"
+        return "AI 沒有用工具，直接回答。" + (f"\n{review}" if review else "")
     rows, n = [], 0
     for step in state["steps"]:
         if step.get("ran"):
@@ -612,6 +651,8 @@ def plan_text(state):
         head = f"工具 {n}." if step.get("ran") else ("回答：" if step.get("prose") else "沒執行：")
         rows.append(f"- {head} **{_step_label(step)}**" + (f"（{_step_args(step)}）" if _step_args(step) else "")
                     + (f"：{step['reason']}" if step.get("reason") else "") + f"　程式檢查：{step['check']}")
+    if review:
+        rows.append(review)
     return "\n".join(rows)
 
 

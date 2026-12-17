@@ -265,7 +265,7 @@ def quanclusion(result, answer, evidence):
     """可信度檢查表：每一項由程式判斷，回傳 [(項目, 結果, 說明)]。"""
     extra = numbers_not_from_tools(answer, evidence)
     matured = result.get("matured", 0)
-    overclaim = [w for w in OVERCLAIM_WORDS if w in answer]
+    overclaim = [w for w in OVERCLAIM_WORDS if w in answer.replace("準不準", "")]   # 「不判斷準不準」是保留的說法，不算
     claim_old = result.get("matured_claim")
     return [
         ("數字都來自工具", "是" if not extra else "否", "說明裡的數字都在工具結果裡" if not extra else f"工具結果裡沒有：{', '.join(extra)}"),

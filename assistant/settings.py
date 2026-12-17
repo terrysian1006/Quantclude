@@ -24,6 +24,7 @@ OPTIONAL_RESULTS_FILES = [
     "TARGET_PRICE_REPORT.md",  # target_price.ipynb 目標價驗證
     "EXTRACTION_REPORT.md",    # extraction_eval.ipynb AI 抽取正確率
     "AGENT_EVAL_REPORT.md",    # agent_eval.ipynb AI 自己選工具的評估
+    "REVIEW_EVAL_REPORT.md",   # review_eval.ipynb 第二個 AI 審查的評估
 ]
 
 # 存檔的知識庫（類似上課作業的 vector_embedding.zip）
@@ -194,3 +195,19 @@ AGENT_DIRECT_GROQ = True   # 選工具時直接呼叫 Groq（不經過 aisuite�
 AGENT_QUESTIONS_FILE = PROJECT_DIR / "data" / "agent_questions.csv"   # 考題和預先寫好的答案
 AGENT_REPORT_FILE = RESULTS_DIR / "AGENT_EVAL_REPORT.md"
 AGENT_EVAL_NEWS_DATE = "2025-06-10"   # 考題裡的新聞看不出日期時，評估用這一天當作使用者確認的日期
+
+
+# ---------------------------------------------------------------
+# 8. C：第二個 AI 審查回答（reviewer.py、review_eval.ipynb 用）
+# ---------------------------------------------------------------
+REVIEW_ON = True            # 「問 Quantclude」的回答通過程式檢查後，要不要請第二個 AI 審查
+REVIEW_MODEL = None         # 審查員用的模型；None＝和 MODEL 一樣（開新對話）。想讓盲點不重疊可以換別的模型
+REVIEW_TEMPERATURE = 0.0    # 審查要可以重現，溫度設 0
+REVIEW_MAX_TOKENS = 3000    # 和 AGENT_MAX_TOKENS 一樣：gpt-oss 想的字數也算在上限裡
+REVIEW_MIN_QUOTE_CHARS = 6  # 審查員引用的原句至少幾個字（太短的引用對不出是哪一句）
+REVIEW_QUESTIONS_FILE = PROJECT_DIR / "data" / "review_questions.csv"   # 誘導題和「怎樣算講過頭」，跑之前寫好
+REVIEW_PAIRS_FILE = PROJECT_DIR / "data" / "review_pairs.csv"           # 每題審查前、審查後的回答
+REVIEW_GRADING_FILE = PROJECT_DIR / "data" / "review_grading.csv"       # 盲評表（你填 overclaimed）
+REVIEW_KEY_FILE = PROJECT_DIR / "data" / "review_key.csv"               # 哪個字母是哪一版；評完才打開
+REVIEW_GRADING_SEED = 1217  # 盲評表打亂順序用的種子（固定，才能重現）
+REVIEW_REPORT_FILE = RESULTS_DIR / "REVIEW_EVAL_REPORT.md"
