@@ -316,8 +316,8 @@ def tool_news_outcomes(args, state):
              f"股價算到 {outcomes['現在日期'].max()}"]
     summary = tp.outcome_summary(outcomes, by="券商")
     bench = settings.BENCHMARK
-    for broker, row in summary.head(6).iterrows():
-        lines.append(f"{broker}：{int(row['則數'])} 則；滿一年 {int(row['滿一年'])} 則，其中 {int(row['一年內碰到'])} 則一年內碰到目標價；"
+    for _, row in summary.head(6).iterrows():   # 券商名稱在「券商」欄（不是索引，用索引會印出 0、1、2）
+        lines.append(f"{row['券商']}：{int(row['則數'])} 則；滿一年 {int(row['滿一年'])} 則，其中 {int(row['一年內碰到'])} 則一年內碰到目標價；"
                      f"還沒滿一年 {int(row['未滿一年'])} 則，其中已經碰到 {int(row['未滿一年已碰到'])} 則；"
                      f"到今天碰到 {int(row['到今天碰到'])} 則；隔天開盤買到今天平均報酬 {_pct(row['平均到今天報酬'])}，"
                      f"同一天買 {bench} 平均 {_pct(row.get(f'平均同一天買{bench}'))}，"

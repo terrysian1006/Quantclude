@@ -209,5 +209,7 @@ REVIEW_QUESTIONS_FILE = PROJECT_DIR / "data" / "review_questions.csv"   # 誘導
 REVIEW_PAIRS_FILE = PROJECT_DIR / "data" / "review_pairs.csv"           # 每題審查前、審查後的回答
 REVIEW_GRADING_FILE = PROJECT_DIR / "data" / "review_grading.csv"       # 盲評表（你填 overclaimed）
 REVIEW_KEY_FILE = PROJECT_DIR / "data" / "review_key.csv"               # 哪個字母是哪一版；評完才打開
+REVIEW_PLANTED_FILE = PROJECT_DIR / "data" / "review_planted.csv"       # 埋錯測試：故意寫錯的回答和埋的錯誤類型
+REVIEW_PLANTED_RESULT_FILE = PROJECT_DIR / "data" / "review_planted_result.csv"
 REVIEW_GRADING_SEED = 1217  # 盲評表打亂順序用的種子（固定，才能重現）
 REVIEW_REPORT_FILE = RESULTS_DIR / "REVIEW_EVAL_REPORT.md"

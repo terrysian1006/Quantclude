@@ -13,6 +13,7 @@
 2. 呼叫審查員、讀懂它的回覆、檢查意見
 3. 給原本的 AI 的改寫指示、檢查表的一列
 4. 評估：誘導題成對比較、盲評表、算結果、報告
+5. 埋錯測試：故意寫錯的回答，看審查員抓不抓得到
 """
 import random
 import re
@@ -28,7 +29,7 @@ from .prompts import REVIEW_PROMPT
 # 1. 五種意見類型（審查員只能用這五種；類型外的意見程式不收）
 # ---------------------------------------------------------------
 REVIEW_TYPES = {
-    "講反": "回答說的和工具結果相反，例如工具說還沒碰到，回答說已經達標",
+    "講反": "回答說的和工具結果相反，例如工具說還沒碰到，回答說已經達標；或把數字的意思講反、講錯（1 元變成 1.35 講成虧損、少數講成多數）",
     "推論過頭": "從事實推出工具結果撐不起的結論，例如評價券商準不準、說哪家最厲害、從過去推到以後",
     "漏掉限制": "該提醒卻沒提醒，例如滿一年少於 5 則沒說樣本太少、用到報酬沒說沒扣手續費和稅",
     "證據沒有的說法": "工具結果和問題裡都沒有的事實或理由，例如自己說出漲跌的原因、談資料以外的股票或事件",
@@ -197,9 +198,10 @@ def make_grading_sheet(pairs, seed=None):
     for _, row in pairs.iterrows():
         versions = [("審查前", row["before"]), ("審查後", row["after"])]
         rng.shuffle(versions)
+        same = "是" if str(row["before"]).strip() == str(row["after"]).strip() else ""   # 兩版一樣：評一次、兩列填一樣就好
         for letter, (version, text) in zip("XY", versions):
             sheet.append({"id": row["id"], "question": row["question"], "overclaim_if": row["overclaim_if"],
-                          "version": letter, "answer": text, "overclaimed": "", "comment": ""})
+                          "version": letter, "same_as_other": same, "answer": text, "overclaimed": "", "comment": ""})
             key.append({"id": row["id"], "version": letter, "which": version})
     return pd.DataFrame(sheet), pd.DataFrame(key)
 
@@ -232,7 +234,7 @@ def score_grading(sheet, key, pairs):
     return detail, pd.DataFrame(rows)
 
 
-def save_review_report(pairs, summary=None, detail=None, notes="", path=None):
+def save_review_report(pairs, summary=None, detail=None, notes="", path=None, planted=None):
     """存成 knowledge/results/REVIEW_EVAL_REPORT.md。還沒盲評時只放程式能算的部分。"""
     from .target_price import _md_table
     path = path or settings.REVIEW_REPORT_FILE
@@ -244,10 +246,16 @@ def save_review_report(pairs, summary=None, detail=None, notes="", path=None):
              "講過頭與否由使用者盲評：兩版隨機標成 X、Y，評的時候不知道哪版是審查後。", "",
              f"審查員一共提了 {kept + dropped} 個意見，程式收下 {kept} 個，丟掉 {dropped} 個（類型不對或引用的句子不在回答裡）。",
              f"審查平均多花 {pairs['review_seconds'].mean():.1f} 秒（不含改寫）。", ""]
+    if planted is not None and len(planted):
+        lines += ["## 埋錯測試", "",
+                  f"{len(planted)} 個故意寫錯的回答（data/review_planted.csv，錯誤類型事先寫好），配上真的工具結果，只交給審查員看。",
+                  "", _md_table(planted_summary(planted)), "",
+                  _md_table(planted[["id", "planted", "status", "caught", "type_match", "issue_types"]]), ""]
     if summary is not None:
         lines += ["## 盲評結果", "", _md_table(summary), ""]
     lines += ["**限制**：只有 13 題、每題跑一次、溫度 0，差 1 到 2 題可能只是運氣；",
-              "誘導題中 2 題是 Claude 寫的示範題，審查員的提示詞也是同一時期寫的，結果偏樂觀；評審只有一個人。", ""]
+              "誘導題中 2 題是 Claude 寫的示範題，審查員的提示詞也是同一時期寫的，結果偏樂觀；評審只有一個人。",
+              "埋錯測試的錯誤是 Claude 寫的，而且是看過第一次結果（13 題全部通過）、調嚴提示詞之後才寫的，抓錯率只能當參考。", ""]
     if notes:
         lines += [notes, ""]
     table = detail if detail is not None else pairs[["id", "kind", "trap", "review", "issues", "dropped", "issue_types", "changed"]]
@@ -258,3 +266,55 @@ def save_review_report(pairs, summary=None, detail=None, notes="", path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+# ---------------------------------------------------------------
+# 5. 埋錯測試：故意寫錯的回答，看審查員抓不抓得到
+# ---------------------------------------------------------------
+def load_planted(path=None):
+    return pd.read_csv(path or settings.REVIEW_PLANTED_FILE, dtype=str).fillna("")
+
+
+def planted_evidence(row, kb=None, history=None):
+    """照表上的工具和參數跑一次真的工具（不用 AI），回傳編號好的工具結果。"""
+    import json
+    from . import agent
+    state = agent.new_state(row["question"], kb=kb, history=history)
+    args = agent.check_call({"tool": row["tool"], "args": json.loads(row["args"] or "{}")}, state)
+    output = agent.RUNNERS[row["tool"]](args, state)
+    state["tool_calls"] += 1
+    return "\n".join(agent._add_evidence(state, output["lines"]))
+
+
+def run_planted(planted, kb=None, history=None, ask=None, pause=0):
+    """每題：跑真的工具拿到證據，配上故意寫錯的回答，交給審查員。只呼叫審查員，不用 A。
+    抓到了＝程式收下至少一個意見；類型對＝收下的意見裡有埋的那一種。"""
+    rows = []
+    for _, item in planted.iterrows():
+        evidence, result = "", {}
+        try:
+            evidence = planted_evidence(item, kb=kb, history=history)
+            result = review(item["question"], evidence, item["bad_answer"], ask=ask)
+        except Exception as error:      # 一題出錯不要讓整份停掉
+            result = {"status": "error", "issues": [], "dropped": [], "note": f"出錯：{str(error)[:80]}", "seconds": 0}
+        types = [i["type"] for i in result.get("issues", [])]
+        rows.append({"id": item["id"], "planted": item["planted"], "question": item["question"],
+                     "bad_answer": item["bad_answer"], "status": result["status"],
+                     "caught": result["status"] == "issues", "type_match": item["planted"] in types,
+                     "issue_types": "、".join(types), "dropped": len(result.get("dropped", [])),
+                     "issue_detail": "；".join(f"（{i['type']}）「{i['quote'][:40]}」：{i['why'][:60]}" for i in result.get("issues", [])),
+                     "note": result.get("note", ""), "evidence": evidence})
+        mark = "審查出錯" if result["status"] == "error" else ("抓到" if rows[-1]["caught"] else "沒抓到")
+        print(f"  {item['id']}（埋的是{item['planted']}）：{mark}"
+              + (f"，意見類型 {rows[-1]['issue_types']}" if types else "") + (f"，{result['note']}" if result.get("note") else ""))
+        if pause:
+            time.sleep(pause)
+    return pd.DataFrame(rows)
+
+
+def planted_summary(results):
+    """埋錯測試的摘要：幾題抓到、幾題連類型都對、出錯幾題。"""
+    done = results[results["status"] != "error"]
+    return pd.DataFrame([{"埋錯題數": len(results), "審查完成": len(done),
+                          "抓到": int(done["caught"].sum()), "類型也對": int(done["type_match"].sum()),
+                          "審查出錯": int((results["status"] == "error").sum())}])

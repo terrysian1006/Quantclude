@@ -25,7 +25,7 @@ Quantclude 是一個會懷疑的台股 AI 研究助理，也是生成式 AI 課�
 | `assistant/verify.py` | 從確認過的說法到工具結果、白話結論、Quanclusion |
 | `assistant/target_price.py` | 目標價新聞後來怎麼了：進場價、報酬、有沒有碰到目標價、同一天比較 |
 | `assistant/agent.py` | 問 Quantclude：工具清單、參數檢查、步驟迴圈、停止條件、關鍵字規則對照組、評估 |
-| `assistant/reviewer.py` | 第二個 AI 審查（C）：五種意見類型、核對引用的原句、改寫指示、成對比較和盲評 |
+| `assistant/reviewer.py` | 第二個 AI 審查（C）：五種意見類型、核對引用的原句、改寫指示、成對比較和盲評、埋錯測試 |
 | `assistant/charts.py` | 兩張 Plotly 互動圖 |
 | `assistant/interface.py`、`app.py` | Gradio 網頁（黑底）。`app.py` 也是 Hugging Face Spaces 的入口 |
 | `data/` | 確認過的新聞表、答案卷、考題 |
@@ -88,7 +88,7 @@ Quantclude 是一個會懷疑的台股 AI 研究助理，也是生成式 AI 課�
 3. 新的 prompt 版本要在 `settings.py` 加一個新版本名稱，不要直接覆蓋舊版本，報告裡寫用了哪一版、試了幾個版本。
 4. 題目少的時候要寫清楚：一題就差好幾個百分點，兩次一樣的設定也會有一題左右的差距。
 5. 評估報告存在 `knowledge/results/`，之後會放進知識庫讓 AI 引用。
-6. 改了 `REVIEW_PROMPT` 或 `reviewer.REVIEW_TYPES`，要重跑 `review_eval.ipynb`；誘導題的 `overclaim_if` 跑完之後不能改，盲評時不能先看 `data/review_key.csv`。
+6. 改了 `REVIEW_PROMPT` 或 `reviewer.REVIEW_TYPES`，要重跑 `review_eval.ipynb`；誘導題的 `overclaim_if` 跑完之後不能改，盲評時不能先看 `data/review_key.csv`。埋錯測試（`data/review_planted.csv`）的 `planted` 也是跑之前寫好、跑完不能改；新增埋錯題要寫明是第幾次結果之後才加的。
 
 ## 9. 文件要一起更新
 
