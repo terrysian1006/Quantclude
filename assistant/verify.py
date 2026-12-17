@@ -146,7 +146,9 @@ def evidence_lines(result):
     lines = [f"這則說法：{result['news_date']}，{result['broker']} 對 {result['ticker']}，評等 {result['rating']}，"
              f"目標價 {result['target']:g}" + (f"（前次 {result['previous']:g}）" if result.get("previous") else "")]
     if "price_then" in result:
-        lines.append(f"新聞當天（{result['price_day']}）收盤價 {result['price_then']:.2f}，目標價和當時股價差 {_pct(result['upside'])}")
+        same_day = str(result["price_day"]) == str(result["news_date"])
+        when = f"新聞當天（{result['price_day']}）" if same_day else f"新聞日當天或之前最近一個交易日（{result['price_day']}，新聞日是 {result['news_date']}）"
+        lines.append(f"{when}收盤價 {result['price_then']:.2f}，目標價和當時股價差 {_pct(result['upside'])}")
     if result.get("entry_day"):
         lines.append(f"新聞隔天（{result['entry_day']}）開盤價 {result['entry_price']:.2f}；股價算到 {result['now_day']}，收盤價 {result['now_price']:.2f}")
         lines.append(f"新聞隔天開盤買，到 {result['now_day']} 的報酬 {_pct(result['return_to_date'])}（還原價，沒扣成本）；"
@@ -161,7 +163,7 @@ def evidence_lines(result):
         lines.append("新聞之後還沒有交易日，沒有進場價")
     lines.append(f"使用者收集的新聞表裡，{result['broker']} 在這則之前有 {result['past_count']} 則，其中 {result['ticker']} 有 {result['past_same_stock']} 則")
     if "matured" in result:
-        lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則中，滿一年的 {result['matured']} 則，"
+        lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則中，新聞已經過了一年（滿一年）的 {result['matured']} 則，"
                      f"其中 {result['reached']} 則在一年內碰到目標價；還沒滿一年的 {result['not_matured']} 則，其中已經碰到的 {result['young_reached']} 則")
         lines.append(f"{result['broker']} 過去的新聞，隔天開盤買到今天平均報酬 {_pct(result['past_avg_return'])}，"
                      f"同一天買 {settings.BENCHMARK} 平均 {_pct(result['past_avg_bench'])}，"
@@ -284,6 +286,15 @@ def quanclusion(result, answer, evidence):
 # ---------------------------------------------------------------
 # 6. 一次跑完
 # ---------------------------------------------------------------
+USD_MARKS = ("USD", "US$", "美元", "美金")
+USD_SKIP_NOTE = "美元（ADR）目標價那一列沒有驗證：美元目標價不能直接和台股股價比"
+
+
+def is_usd(claim):
+    """目標價是美元（例如 ADR）：不能直接和台股股價比，驗證時跳過。"""
+    return str(claim.get("target_currency") or "").strip().upper() in USD_MARKS
+
+
 def verify(claims, news_date, history=None, prices=None, url="", ask=None, downloader=None):
     """確認過的抽取結果 → 每筆的 {result, evidence, answer, checklist}。"""
     history = load_history() if history is None else history
@@ -291,7 +302,7 @@ def verify(claims, news_date, history=None, prices=None, url="", ask=None, downl
     prices = prices if prices is not None else get_prices(sorted(tickers), downloader)
     outputs = []
     for claim in claims:
-        if not claim.get("ticker") or not claim.get("broker"):
+        if not claim.get("ticker") or not claim.get("broker") or is_usd(claim):
             continue
         result = run_tools(claim, news_date, history, prices, url)
         evidence = "\n".join(evidence_lines(result))

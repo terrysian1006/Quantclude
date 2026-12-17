@@ -190,7 +190,7 @@ Quantclude 是一個查證台股目標價新聞的 AI 研究助理。它讀財�
 | `assistant/verify.py` | 從確認過的說法到工具結果、白話結論和 Quanclusion |
 | `extraction_eval.ipynb` | 準確度：規則版、AI 第一次、AI 加檢查；跑兩次並分出要看的 |
 | `extraction_experiments.ipynb` | 一次只改一件事的實驗，算出比基準修好和弄壞幾則 |
-| `fetch_articles.ipynb`、`assistant/fetch_article.py` | 從連結抓內文（程式抓，AI 只讀）。抓到的全文不公開。Yahoo 和聯合報系的規定不允許，程式不抓，請手動貼 |
+| `fetch_articles.ipynb`、`assistant/fetch_article.py` | 從連結抓內文（程式抓，AI 只讀），也讀網頁標的發佈日期，自動填進新聞日期（AI 不猜日期，人一樣要確認）。抓到的全文不公開。Yahoo 和聯合報系的規定不允許，程式不抓，請手動貼 |
 | `collect_news.ipynb`、`assistant/news_search.py` | 從 Google News 建候選清單（只有標題和連結）和空白答案檔 |
 | `target_price.ipynb`、`assistant/target_price.py` | 每則新聞後來怎麼了：進場價、到今天的報酬、碰到目標價了沒、篩選器、同一天買別的東西 |
 | `assistant/charts.py` | 兩張 Plotly 互動圖 |

@@ -257,13 +257,17 @@ def tool_fetch_article(args, state):
     if record["結果"] != "抓到":
         return {"lines": [f"抓不到原文：{record['原因']}（可以請使用者直接貼新聞文字）"], "failed": True}
     state["article"] = record["正文"][: settings.FETCH_MAX_CHARS]
+    state["page_date"] = record.get("發佈日期", "")
+    day = (f"網頁標的發佈日期：{state['page_date']}（程式從網頁讀的，使用者確認時可以改）。" if state["page_date"]
+           else "網頁沒有標發佈日期，請使用者確認時補上。")
     return {"lines": [f"抓到原文，{record['字數']} 字，來自 {fetcher.site_of(record['真正網址'] or args['url'])}。"
-                      f"開頭：{record['正文'][:80]}"]}
+                      f"{day}開頭：{record['正文'][:80]}"]}
 
 
 def tool_read_news(args, state):
     text = args.get("text") or state.get("article") or ""
-    news_date = args.get("news_date") or ""
+    # 網頁標的發佈日期優先（程式讀的），其次才是 AI 從文字裡看到的日期
+    news_date = state.get("page_date") or args.get("news_date") or ""
     lookup = state["price_lookup"](news_date) if news_date and state.get("price_lookup") else None
     result = extraction.extract(text, ask=state.get("ask"), price_lookup=lookup)
     table = extraction.claims_table(result)
@@ -280,6 +284,9 @@ def tool_verify_claim(args, state):
     lines, results = [], []
     for claim in state["confirmed"]:
         if not claim.get("ticker") or not claim.get("broker") or not claim.get("target_price"):
+            continue
+        if verifier.is_usd(claim):                 # 美元（ADR）目標價不能和台股股價比
+            lines.append(verifier.USD_SKIP_NOTE)
             continue
         prices = verifier.get_prices([str(claim["ticker"])] + sorted(state["history"]["ticker"].astype(str).unique()))
         result = verifier.run_tools(claim, state["news_date"], state["history"], prices, url=state.get("url", ""))
@@ -376,7 +383,7 @@ def new_state(question, kb=None, history=None, price_lookup=None):
     return {"question": (question or "").strip(), "kb": kb, "history": history, "price_lookup": price_lookup,
             "messages": [], "steps": [], "evidence": [], "status": "running", "stop_reason": "",
             "answer": "", "figure": None, "outcomes": None, "article": None, "url": "", "confirmed": None,
-            "claims_table": None, "news_date": "", "verify_results": None, "tool_calls": 0, "problems": 0, "ask": None,
+            "claims_table": None, "news_date": "", "page_date": "", "verify_results": None, "tool_calls": 0, "problems": 0, "ask": None,
             "draft_answer": "", "review": None}
 
 

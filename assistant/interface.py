@@ -21,14 +21,15 @@ from . import extraction
 from . import target_price as tp
 from . import verify as verifier
 from . import agent
+from . import fetch_article as fetcher
 
 TITLE = "Quantclude"
 
 # 「問 Quantclude」的例子（新聞是虛構的，只用來看流程）
 AGENT_EXAMPLES = [
     "高盛 2024 年以後給台積電的目標價，後來碰到了嗎？",
-    "2025-01-16 摩根大通那則台積電的新聞，同一天買黃金會怎樣？",
-    "（虛構示範，2025-06-10 新聞）摩根士丹利證券昨日出具最新報告，維持台積電（2330）「優於大盤」評等，"
+    "2025/01/16 摩根大通那則台積電的新聞，同一天買黃金會怎樣？",
+    "（虛構示範，2025/06/10 新聞）摩根士丹利證券昨日出具最新報告，維持台積電（2330）「優於大盤」評等，"
     "並將目標價由 1,500 元調升至 1,800 元。",
     "「滿一年」是什麼意思？跟「一年內碰到」有什麼不同？",
     "明天台積電會漲嗎？",
@@ -37,9 +38,9 @@ AGENT_EXAMPLES = [
 # 示範用的新聞是虛構的，只用來看流程（介面上也標明）
 SAMPLE_NEWS = [
     ["（虛構示範）摩根士丹利證券昨日出具最新報告，維持台積電（2330）「優於大盤」評等，"
-     "並將目標價由 1,500 元調升至 1,800 元，看好先進製程需求。", "2025-06-10"],
+     "並將目標價由 1,500 元調升至 1,800 元，看好先進製程需求。", "2025/06/10"],
     ["（虛構示範）美系外資指出，台積電 ADR 目標價上調至 300 美元；另一家日系外資則對聯發科給予中立評等，目標價 1,350 元。",
-     "2025-06-11"],
+     "2025/06/11"],
 ]
 
 # 黑底（很多看盤工具都是黑底）。網頁一律用黑底，不跟著電腦的淺色或深色設定變。
@@ -168,29 +169,62 @@ def _price_lookup(news_date):
     return lookup
 
 
-def read_news(text, news_date):
-    """步驟 1 → 2：AI 讀新聞，回傳可以修改的表和說明。"""
+def clean_date(text):
+    """把 2025/6/10、2025-06-10、2025年6月10日、20250610 都換成 2025-06-10（程式內部用這種）。空白回傳 ""，看不懂就丟 ValueError。"""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    if re.fullmatch(r"20\d{6}", text):          # 只打數字：20261218
+        text = f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    found = verifier._DATE_IN_TEXT.fullmatch(text)
+    if not found:
+        raise ValueError(f"看不懂的日期：{text}")
+    year, month, day = (int(part) for part in found.groups())
+    return str(pd.Timestamp(year, month, day).date())
+
+
+def show_date(text):
+    """網頁的日期欄位用斜線顯示：2025-06-10 → 2025/06/10。"""
+    return str(text or "").replace("-", "/")
+
+
+def page_date_note(url):
+    """日期欄空白、但有網址時，程式從網頁本身標的發佈時間讀日期。回傳 (日期, 說明)。"""
+    if not str(url or "").strip():
+        return "", ""
+    record = fetcher.fetch_article(url)
+    if record["發佈日期"]:
+        return record["發佈日期"], f"新聞日期 {show_date(record['發佈日期'])} 是程式從網頁標的發佈時間讀到的，請確認。\n\n"
+    reason = record["原因"] if record["結果"] != "抓到" and record["原因"] else "網頁沒有標發佈日期"
+    return "", f"沒有讀到新聞日期（{reason}），請自己填。\n\n"
+
+
+def read_news(text, news_date, url=""):
+    """步驟 1 → 2：AI 讀新聞，回傳 (可以修改的表, 說明, 新聞日期欄)。"""
     text = (text or "").strip()
     empty = pd.DataFrame(columns=CLAIM_HEADERS)
     if not text:
-        return empty, "請先貼一則新聞。"
+        return empty, "請先貼一則新聞。", news_date
     try:
-        pd.Timestamp(news_date)
-    except (ValueError, TypeError):
-        return empty, "新聞日期的格式要像 2025-06-10。"
+        news_date = clean_date(news_date)
+    except ValueError:
+        return empty, "新聞日期的格式要像 2025/06/10。", news_date
+    date_note = ""
+    if not news_date:
+        news_date, date_note = page_date_note(url)
     try:
         result = extraction.extract(text, price_lookup=_price_lookup(news_date))
     except Exception as error:
-        return empty, f"AI 讀新聞時出錯：{error}"
+        return empty, date_note + f"AI 讀新聞時出錯：{error}", show_date(news_date)
     table = extraction.claims_table(result)
     if table.empty:
-        return table, "沒有找到券商評等或目標價。"
+        return table, date_note + "沒有找到券商評等或目標價。", show_date(news_date)
     passed = sum(1 for issues in result["issues"] if not issues)
     first_failed = sum(1 for issues in result["first_issues"] if issues)
     note = (f"用 **{result['method']}** 抽到 {len(table)} 筆，程式核對通過 {passed} 筆。"
             + (f"第一次有 {first_failed} 筆沒過核對，已經請 AI 重抽 {result['attempts'] - 1} 次。" if result["attempts"] > 1 else "")
             + "\n\n請檢查表格，有錯直接改，再按「確認，開始驗證」。不想驗證的那一列，把券商欄清空。")
-    return table, note
+    return table, date_note + note, show_date(news_date)
 
 
 OUTCOME_COLUMNS = ["新聞日期", "券商", "股票", "評等", "目標價", "前次目標價", "方向", "進場價", "現在價格", "到今天報酬",
@@ -222,13 +256,19 @@ def run_verification(table, news_date, url):
     if not claims:
         return "沒有可以驗證的資料，請先讓 AI 讀新聞或手動填表。", "", "", None, empty
     try:
+        news_date = clean_date(news_date)
+    except ValueError:
+        return "新聞日期的格式要像 2025/06/10。", "", "", None, empty
+    skipped = sum(verifier.is_usd(c) for c in claims if c.get("ticker") and c.get("broker"))
+    note = f"（{verifier.USD_SKIP_NOTE}）\n\n" if skipped else ""
+    try:
         outputs = verifier.verify(claims, news_date, url=url or "")
     except Exception as error:
         return f"驗證時出錯：{error}", "", "", None, empty
     if not outputs:
-        return "每一筆都要有券商和股票代號才能驗證。", "", "", None, empty
+        return note + "每一筆都要有券商、股票代號和台幣目標價才能驗證。", "", "", None, empty
     first = outputs[0]
-    answers = "\n\n---\n\n".join(f"#### {o['result']['broker']} × {o['result']['ticker']}\n\n{o['answer']}" for o in outputs)
+    answers = note + "\n\n---\n\n".join(f"#### {o['result']['broker']} × {o['result']['ticker']}\n\n{o['answer']}" for o in outputs)
     evidence = "\n\n".join("\n".join(f"- {line}" for line in o["evidence"].splitlines()) for o in outputs)
     result = first["result"]
     parts = [frame for frame in (result.get("past_outcomes"), result.get("outcome")) if frame is not None and len(frame)]
@@ -276,10 +316,11 @@ def run_overview(stock, brokers, start, end, ratings, compare, custom):
     if history.empty or not ticker:
         return "新聞表是空的，先在 data/news_table.csv 放確認過的新聞。", pd.DataFrame(), None, gr.update(choices=[], value=None)
     try:
+        start, end = clean_date(start), clean_date(end)
         news = tp.filter_news(history, tickers=[ticker], brokers=brokers or None, start=start or None,
                               end=end or None, ratings=ratings or None)
     except ValueError:
-        return "日期的格式要像 2024-01-01。", pd.DataFrame(), None, gr.update(choices=[], value=None)
+        return "日期的格式要像 2024/01/01。", pd.DataFrame(), None, gr.update(choices=[], value=None)
     compare = list(compare or []) + _custom_tickers(custom)
     prices = verifier.get_prices([ticker] + [c for c in compare if c not in settings.COMPARE_ASSETS])
     outcomes = tp.news_outcomes(news, prices, compare=[c for c in compare if c in prices] or [settings.BENCHMARK])
@@ -348,7 +389,7 @@ def _agent_outputs(state):
         reply = highlight_numbers(state["answer"]) + "\n\n---\n\n" + agent.tools_used_text(state)
     table = outcome_display(state["outcomes"]) if state.get("outcomes") is not None else pd.DataFrame()
     claims = state["claims_table"] if state.get("claims_table") is not None else pd.DataFrame(columns=CLAIM_HEADERS)
-    return (agent.plan_text(state), gr.update(visible=paused), claims, state.get("news_date") or "",
+    return (agent.plan_text(state), gr.update(visible=paused), claims, show_date(state.get("news_date")),
             reply, "" if paused else checklist_html(agent.checklist(state)),
             highlight_numbers("\n".join(f"- {line}" for line in state["evidence"])) or "（沒有用工具）",
             gr.update(value=state.get("figure"), visible=state.get("figure") is not None),
@@ -377,7 +418,7 @@ def confirm_agent(state, table, news_date):
         empty.update(status="done", answer="目前沒有在等確認的新聞，請先送出一個問題。")
         return _agent_outputs(empty)
     try:
-        state = agent.resume(state, table, news_date)
+        state = agent.resume(state, table, clean_date(news_date))
     except Exception as error:
         state.update(status="done", answer=f"出錯了：{error}")
     return _agent_outputs(state)
@@ -402,7 +443,7 @@ def build_app(kb):
                     news_text = gr.Textbox(label="新聞內容（貼有目標價的那幾句就好）", lines=9,
                                            placeholder="例如：摩根士丹利證券昨日出具報告，維持台積電「優於大盤」評等，目標價調升至……")
                     with gr.Row():
-                        news_date = gr.Textbox(label="新聞日期", placeholder="2025-06-10", scale=1)
+                        news_date = gr.Textbox(label="新聞日期", placeholder="2025/06/10（有網址可以留空）", scale=1)
                         news_url = gr.Textbox(label="網址（選填）", scale=2)
                     read_button = gr.Button("AI 讀新聞", variant="primary")
                     gr.Examples(SAMPLE_NEWS, inputs=[news_text, news_date], label="虛構的示範新聞（只用來看流程）")
@@ -425,7 +466,7 @@ def build_app(kb):
             curves = gr.Plot(show_label=False)
             follow_table = gr.Dataframe(interactive=False, wrap=True, datatype="markdown", label="這家券商每則新聞後來怎麼了（隔天開盤買，算到今天，沒扣成本）")
 
-            read_button.click(read_news, inputs=[news_text, news_date], outputs=[claims, read_note])
+            read_button.click(read_news, inputs=[news_text, news_date, news_url], outputs=[claims, read_note, news_date])
             verify_button.click(run_verification, inputs=[claims, news_date, news_url],
                                 outputs=[conclusion, checklist, evidence, curves, follow_table])
 
@@ -435,7 +476,7 @@ def build_app(kb):
                         + "\n".join(f"- {line}" for line in tp.METHOD_NOTES))
             with gr.Row(equal_height=False):
                 stock = gr.Dropdown(stock_choices, value=stock_choices[0] if stock_choices else None, label="股票", scale=2)
-                start = gr.Textbox(label="新聞日期從", placeholder="2020-01-01", scale=1)
+                start = gr.Textbox(label="新聞日期從", placeholder="2020/01/01", scale=1)
                 end = gr.Textbox(label="到", placeholder="（今天）", scale=1)
             brokers = gr.CheckboxGroup(broker_choices, label="券商（沒勾＝全部）")
             ratings = gr.CheckboxGroup(tp.RATING_CHOICES, label="評等（沒勾＝全部）")
@@ -468,7 +509,7 @@ def build_app(kb):
                 gr.HTML('<div class="qc-step" style="margin-top:12px">確認 AI 讀到的內容</div>')
                 agent_claims = gr.Dataframe(headers=CLAIM_HEADERS, interactive=True, wrap=True, label="可以直接修改",
                                             **_widths(gr.Dataframe, ["13%", "8%", "10%", "9%", "9%", "7%", "18%", "26%"]))
-                agent_date = gr.Textbox(label="新聞日期", placeholder="2025-06-10")
+                agent_date = gr.Textbox(label="新聞日期", placeholder="2025/06/10")
                 confirm_button = gr.Button("確認，繼續", variant="primary")
             gr.HTML('<div class="qc-step" style="margin-top:18px">回答</div>')
             with gr.Row(equal_height=False):

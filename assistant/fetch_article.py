@@ -5,7 +5,7 @@
 目錄
 1. 網址整理（Google 新聞的轉址連結要先解開）
 2. 下載網頁
-3. 只留正文
+3. 只留正文、讀網頁標的發佈日期
 4. 抓一則、抓一批
 5. 和人工貼的原文比一比（量自動抓的成功率）
 6. 存成 news_fetched.md（格式和 news_raw.md 一樣）
@@ -103,12 +103,41 @@ def main_text(html, url=""):
     return "\n".join(p for p in paragraphs if len(p) > 15)
 
 
+# 網頁通常會在 <head> 標出發佈時間，給搜尋引擎和社群網站看。依序找這幾種寫法：
+_DATE_TAGS = [
+    r'<meta[^>]+(?:property|name|itemprop)=["\'](?:article:published_time|og:published_time|pubdate|publishdate|'
+    r'publish-date|datePublished|date|parsely-pub-date)["\'][^>]*content=["\']([^"\']+)["\']',
+    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name|itemprop)=["\'](?:article:published_time|'
+    r'og:published_time|pubdate|publishdate|publish-date|datePublished|date|parsely-pub-date)["\']',
+    r'"datePublished"\s*:\s*"([^"]+)"',
+    r'<time[^>]+datetime=["\']([^"\']+)["\']',
+]
+
+
+def published_date(html):
+    """從網頁本身標的發佈時間讀出新聞日期（2025-06-10）。找不到或看不懂就回傳 ""。
+    這是程式讀的，不是 AI 猜的；有時區的話換成台灣時間再取日期。"""
+    for pattern in _DATE_TAGS:
+        for value in re.findall(pattern, html or "", flags=re.IGNORECASE):
+            try:
+                stamp = pd.Timestamp(value.strip())
+            except (ValueError, TypeError):
+                continue
+            if pd.isna(stamp):
+                continue
+            if stamp.tzinfo is not None:
+                stamp = stamp.tz_convert("Asia/Taipei")
+            if 2000 <= stamp.year <= pd.Timestamp.today().year:
+                return str(stamp.date())
+    return ""
+
+
 # ---------------------------------------------------------------
 # 4. 抓一則、抓一批
 # ---------------------------------------------------------------
 def fetch_article(url, get=None, decode=None):
-    """回傳 dict：網址、真正網址、結果（抓到／抓不到）、原因、正文、字數。"""
-    record = {"網址": clean_url(url), "真正網址": "", "結果": "抓不到", "原因": "", "正文": "", "字數": 0}
+    """回傳 dict：網址、真正網址、結果（抓到／抓不到）、原因、正文、字數、發佈日期（網頁標的，沒有就空白）。"""
+    record = {"網址": clean_url(url), "真正網址": "", "結果": "抓不到", "原因": "", "正文": "", "字數": 0, "發佈日期": ""}
     if not record["網址"]:
         record["原因"] = "沒有網址"
         return record
@@ -125,6 +154,7 @@ def fetch_article(url, get=None, decode=None):
     if problem:
         record["原因"] = problem
         return record
+    record["發佈日期"] = published_date(html)
     text = main_text(html, real)
     record["正文"], record["字數"] = text, len(text)
     if len(text) < settings.FETCH_MIN_CHARS:
