@@ -141,6 +141,15 @@ def _pct(value):
     return "沒有資料" if value is None or pd.isna(value) else f"{value:+.1%}"
 
 
+def _gap_text(gap, price_word):
+    """目標價 ÷ 股價 - 1 → 不會被讀反的句子。只寫「+64.7%」，AI 曾把它寫成「股價比目標價低 64.7%」（12/18）。"""
+    if gap is None or pd.isna(gap):
+        return f"目標價和{price_word}的差距沒有資料"
+    if gap >= 0:
+        return f"目標價比{price_word}高 {gap:.1%}（股價要再漲 {gap:.1%} 才會碰到目標價）"
+    return f"{price_word}已經比目標價高（目標價比{price_word}低 {-gap:.1%}）"
+
+
 def evidence_lines(result):
     """工具結果整理成一條一條，每條有編號 [工具 n]。AI 只能用這些數字。"""
     lines = [f"這則說法：{result['news_date']}，{result['broker']} 對 {result['ticker']}，評等 {result['rating']}，"
@@ -148,12 +157,12 @@ def evidence_lines(result):
     if "price_then" in result:
         same_day = str(result["price_day"]) == str(result["news_date"])
         when = f"新聞當天（{result['price_day']}）" if same_day else f"新聞日當天或之前最近一個交易日（{result['price_day']}，新聞日是 {result['news_date']}）"
-        lines.append(f"{when}收盤價 {result['price_then']:.2f}，目標價和當時股價差 {_pct(result['upside'])}")
+        lines.append(f"{when}收盤價 {result['price_then']:.2f}，{_gap_text(result['upside'], '當時股價')}")
     if result.get("entry_day"):
         lines.append(f"新聞隔天（{result['entry_day']}）開盤價 {result['entry_price']:.2f}；股價算到 {result['now_day']}，收盤價 {result['now_price']:.2f}")
         lines.append(f"新聞隔天開盤買，到 {result['now_day']} 的報酬 {_pct(result['return_to_date'])}（還原價，沒扣成本）；"
                      f"同一天買 {settings.BENCHMARK} 是 {_pct(result['bench_return'])}")
-        lines.append(f"目標價和現在價格差 {_pct(result['gap'])}（負的代表已經超過目標價）")
+        lines.append(f"到 {result['now_day']}：{_gap_text(result['gap'], '現在股價')}")
         if result.get("hit_day"):
             lines.append(f"這則的目標價在 {result['hit_day']} 收盤碰到，新聞後 {result['hit_days']:.0f} 天")
         else:
