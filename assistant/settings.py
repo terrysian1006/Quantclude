@@ -4,6 +4,15 @@
 """
 from pathlib import Path
 
+# 「今天」用台灣的日期。Colab 的主機用 UTC，台灣凌晨 0 點到 8 點時，主機的日期還是前一天
+TIMEZONE = "Asia/Taipei"
+
+
+def today():
+    """台灣的今天（datetime.date）。"""
+    import pandas as pd
+    return pd.Timestamp.now(tz=TIMEZONE).date()
+
 # ---------------------------------------------------------------
 # 1. 資料夾位置
 # ---------------------------------------------------------------

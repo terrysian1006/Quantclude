@@ -39,7 +39,7 @@ RSS_LIMIT = 100
 def periods(start_year=None, end=None, months=None):
     """把搜尋期間切成一段一段（預設半年一段），回傳 [(開始日, 結束日), ...]。"""
     start = pd.Timestamp(f"{start_year or settings.SEARCH_START_YEAR}-01-01")
-    end = pd.Timestamp(end) if end else pd.Timestamp.today().normalize() + pd.Timedelta(days=1)
+    end = pd.Timestamp(end) if end else pd.Timestamp(settings.today()) + pd.Timedelta(days=1)
     step = pd.DateOffset(months=months or settings.SEARCH_MONTHS)
     result = []
     while start < end:

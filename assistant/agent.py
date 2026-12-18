@@ -160,7 +160,7 @@ def _check_date(value, name):
         day = pd.Timestamp(str(value))
     except (ValueError, TypeError):
         raise ToolProblem(f"{name} 的格式要像 2025-06-10")
-    if day.normalize() > pd.Timestamp(date.today()):
+    if day.normalize() > pd.Timestamp(settings.today()):
         raise ToolProblem(f"{name} 不能在今天之後")
     return str(day.date())
 
@@ -388,7 +388,7 @@ def new_state(question, kb=None, history=None, price_lookup=None):
 
 
 def _system_text():
-    return AGENT_PROMPT.format(today=date.today().isoformat(), manual=tool_manual(),
+    return AGENT_PROMPT.format(today=settings.today().isoformat(), manual=tool_manual(),
                                max_steps=settings.AGENT_MAX_STEPS)
 
 
@@ -833,7 +833,7 @@ def score_table(details):
 def save_eval_report(details, notes="", path=None):
     path = path or settings.AGENT_REPORT_FILE
     table, same = score_table(details)
-    lines = [f"# A：AI 自己選工具的評估（{date.today()}）", "",
+    lines = [f"# A：AI 自己選工具的評估（{settings.today()}）", "",
              "考題和「應該用的工具」在跑之前就寫好（data/agent_questions.csv）。對照組是關鍵字規則。",
              "注意：關鍵字規則是看著這 12 題寫的，對它來說這份考卷是練習卷，分數偏樂觀；要公平比較，需要一份規則沒看過的新考卷。", "",
              "「回答通過檢查」看的是 AI 的回答（已經請它重寫過一次）；沒過的會改列工具結果，使用者不會看到沒過的說明。",

@@ -240,7 +240,7 @@ def save_review_report(pairs, summary=None, detail=None, notes="", path=None, pl
     path = path or settings.REVIEW_REPORT_FILE
     dropped = int(pairs["dropped"].sum())
     kept = int(pairs["issues"].sum())
-    lines = [f"# C：第二個 AI 審查的評估（{date.today()}）", "",
+    lines = [f"# C：第二個 AI 審查的評估（{settings.today()}）", "",
              "題目和「怎樣算講過頭」在跑之前就寫好（data/review_questions.csv）：10 題誘導題，加 3 題一般題看審查員會不會硬挑錯。",
              "每題只跑一次 A；「審查前」是 A 通過程式檢查的回答，「審查後」是 C 之後的回答，兩版用同一份工具結果，差別只來自 C。",
              "講過頭與否由使用者盲評：兩版隨機標成 X、Y，評的時候不知道哪版是審查後。", "",

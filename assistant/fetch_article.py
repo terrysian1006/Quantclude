@@ -127,7 +127,7 @@ def published_date(html):
                 continue
             if stamp.tzinfo is not None:
                 stamp = stamp.tz_convert("Asia/Taipei")
-            if 2000 <= stamp.year <= pd.Timestamp.today().year:
+            if 2000 <= stamp.year <= settings.today().year:
                 return str(stamp.date())
     return ""
 
