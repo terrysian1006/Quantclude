@@ -136,7 +136,7 @@ HOW_IT_WORKS = """
 
 """ + agent.tool_manual()
 
-CLAIM_HEADERS = ["券商", "股票", "評等", "目標價", "舊目標價", "幣別", "AI 不確定的地方", "程式核對"]
+CLAIM_HEADERS = extraction.CLAIM_COLUMNS
 
 
 def model_label():

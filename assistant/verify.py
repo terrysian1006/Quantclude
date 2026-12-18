@@ -161,7 +161,8 @@ def evidence_lines(result):
         lines.append(f"一年內碰到：{result['within_year']}（一年期限到 {result['due_date']}）")
     elif "price_then" in result:
         lines.append("新聞之後還沒有交易日，沒有進場價")
-    lines.append(f"使用者收集的新聞表裡，{result['broker']} 在這則之前有 {result['past_count']} 則，其中 {result['ticker']} 有 {result['past_same_stock']} 則")
+    lines.append(f"使用者收集的新聞表裡，{result['broker']} 在這則之前總共有 {result['past_count']} 則（從表裡最早一則算起，不是只算過去一年），"
+                 f"其中 {result['ticker']} 有 {result['past_same_stock']} 則")
     if "matured" in result:
         lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則中，新聞已經過了一年（滿一年）的 {result['matured']} 則，"
                      f"其中 {result['reached']} 則在一年內碰到目標價；還沒滿一年的 {result['not_matured']} 則，其中已經碰到的 {result['young_reached']} 則")

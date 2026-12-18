@@ -274,8 +274,9 @@ def tool_read_news(args, state):
     state.update(news_text=text, news_date=news_date, claims_table=table)
     if table.empty:
         return {"lines": ["新聞裡沒有找到券商評等或目標價"]}
-    lines = [f"讀到：{row['券商']}、{row['股票']}、評等 {row['評等'] or '沒寫'}、目標價 {row['目標價']}"
-             + (f"（前次 {row['舊目標價']}）" if pd.notna(row["舊目標價"]) and row["舊目標價"] not in ("", None) else "")
+    target, previous = extraction.TARGET_COLUMN, extraction.PREVIOUS_COLUMN
+    lines = [f"讀到：{row['券商']}、{row['股票']}、評等 {row['評等'] or '沒寫'}、目標價 {row[target]}"
+             + (f"（前次 {row[previous]}）" if pd.notna(row[previous]) and row[previous] not in ("", None) else "")
              + f"；程式核對：{row['程式核對']}" for _, row in table.iterrows()]
     return {"lines": lines, "pause": True}
 
@@ -475,8 +476,9 @@ def run(state, ask=None, planner=None):
             if isinstance(problem, FormatProblem):
                 from .chat import LAST_REPLY_INFO
                 note = format_note(reply, dict(LAST_REPLY_INFO) if ask is None else {})
-                state["steps"].append({"tool": "（AI 回覆格式不對）", "args": {}, "reason": "",
-                                       "check": f"沒過：{note}，程式請它重回一次", "format": True,
+                retry_text = "程式請它重回一次，這次不算犯錯" if blank else "程式請它重回一次"
+                state["steps"].append({"tool": "（AI 沒有回任何字）" if blank else "（AI 回覆格式不對）", "args": {}, "reason": "",
+                                       "check": f"沒過：{note}，{retry_text}", "format": True,
                                        "format_note": f"第 {state['tool_calls'] + 1} 步：{note}"})
             else:
                 state["steps"].append({"tool": call.get("tool", "?"), "args": call.get("args", {}),

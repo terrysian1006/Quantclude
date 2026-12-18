@@ -271,9 +271,9 @@ def check_claim(claim, text, price_then=None):
             and not _chinese_number_hint(target, text):
         issues.append(f"目標價 {target:g} 沒有出現在原文裡")
     if previous is not None and not any(form in digits for form in _number_forms(previous)):
-        issues.append(f"舊目標價 {previous:g} 沒有出現在原文裡")
+        issues.append(f"前次目標價 {previous:g} 沒有出現在原文裡")
     if target is not None and previous is not None and target == previous:
-        issues.append("新舊目標價一樣，可能把同一個數字填了兩次")
+        issues.append("本次和前次目標價一樣，可能把同一個數字填了兩次")
     quote = claim.get("quote")
     if quote and quote not in text:
         issues.append("引用的句子不是原文一字不差的句子")
@@ -352,7 +352,7 @@ def extract(text, ask=None, price_lookup=None, retries=None, method="ai", prompt
 # 想法：同一則新聞 AI 跑兩次、再加上規則版和程式核對。大家都一樣、又沒有警告的，
 # 先接受（每批抽查一成）；不一樣的才給人看。這樣人工會花在最可能錯的地方。
 TRIAGE_LEVELS = ["一定要看", "建議看", "先接受"]
-_TRIAGE_FIELDS = {"broker": "券商", "ticker": "股票", "rating_text": "評等", "target_price": "目標價", "previous_target": "舊目標價"}
+_TRIAGE_FIELDS = {"broker": "券商", "ticker": "股票", "rating_text": "評等", "target_price": "目標價", "previous_target": "前次目標價"}
 
 
 def _main_claim(claims, broker=None):
@@ -538,21 +538,33 @@ def to_news_rows(claims, news_date, url="", headline=""):
     return pd.DataFrame(rows, columns=TABLE_COLUMNS)
 
 
+# 確認表的欄位名稱。目標價分成「這次」和「同一家券商上一次」，看的人才知道舊的是誰的、多舊
+TARGET_COLUMN = "本次目標價"
+PREVIOUS_COLUMN = "該券商前次目標價"
+CLAIM_COLUMNS = ["券商", "股票", "評等", TARGET_COLUMN, PREVIOUS_COLUMN, "幣別", "AI 不確定的地方", "程式核對"]
+
+
+def broker_display(name):
+    """表上只顯示券商名字：「高盛證券」→「高盛」、「元大投顧」→「元大」（和程式比對時用的名字一樣）。"""
+    short = normalize_broker(name)
+    return "" if pd.isna(short) else str(short)
+
+
 def claims_table(result):
     """給介面顯示、讓使用者修改的表：一筆一列，最後一欄是程式核對的結果。"""
     rows = []
     for claim, problems in zip(result["claims"], result["issues"]):
         rows.append({
-            "券商": claim.get("broker") or "", "股票": claim.get("ticker") or "", "評等": claim.get("rating_text") or "",
-            "目標價": claim.get("target_price"), "舊目標價": claim.get("previous_target"),
+            "券商": broker_display(claim.get("broker")), "股票": claim.get("ticker") or "", "評等": claim.get("rating_text") or "",
+            TARGET_COLUMN: claim.get("target_price"), PREVIOUS_COLUMN: claim.get("previous_target"),
             "幣別": claim.get("target_currency") or "", "AI 不確定的地方": "；".join(claim.get("uncertain") or []),
             "程式核對": "通過" if not problems else "；".join(problems),
         })
-    return pd.DataFrame(rows, columns=["券商", "股票", "評等", "目標價", "舊目標價", "幣別", "AI 不確定的地方", "程式核對"])
+    return pd.DataFrame(rows, columns=CLAIM_COLUMNS)
 
 
 def table_to_claims(table):
-    """使用者在介面上改過的表 → 抽取結果（確認後用這份去算）。"""
+    """使用者在介面上改過的表 → 抽取結果（確認後用這份去算）。舊的欄位名稱（目標價、舊目標價）也讀得懂。"""
     claims = []
     for _, row in pd.DataFrame(table).iterrows():
         if not str(row.get("券商", "")).strip() and not str(row.get("股票", "")).strip():
@@ -562,9 +574,11 @@ def table_to_claims(table):
                 return None if value in (None, "") or pd.isna(value) else float(str(value).replace(",", ""))
             except (TypeError, ValueError):
                 return None
+        target = row.get(TARGET_COLUMN, row.get("目標價"))
+        previous = row.get(PREVIOUS_COLUMN, row.get("舊目標價"))
         claims.append({"broker": str(row.get("券商", "")).strip() or None, "ticker": str(row.get("股票", "")).strip() or None,
-                       "rating_text": str(row.get("評等", "")).strip() or None, "target_price": number(row.get("目標價")),
-                       "previous_target": number(row.get("舊目標價")), "target_currency": str(row.get("幣別", "")) or "unknown",
+                       "rating_text": str(row.get("評等", "")).strip() or None, "target_price": number(target),
+                       "previous_target": number(previous), "target_currency": str(row.get("幣別", "")) or "unknown",
                        "quote": None, "uncertain": []})
     return claims
 

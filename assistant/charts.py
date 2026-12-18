@@ -195,16 +195,21 @@ def compare_growth(growth, ticker, target=None, title=None, note=None):
         ends[label] = (series.index[-1], series.iloc[-1])
     # 線的尾巴直接寫名字和最後的值，不用一直看圖例；太靠近的往上下推開，字才不會疊在一起
     if ends:
-        values = [v for _, v in ends.values()]
-        spread = max(max(values) - min(values), max(values) * 0.05)
-        placed = []
+        # 先估「1 單位的值大約幾個像素」，再讓每個名字和下面那個至少差 16 像素
+        all_values = growth.stack().dropna()
+        low, high = min(all_values.min(), 1.0), max(all_values.max(), 1.0)
+        if target is not None and pd.notna(target):
+            low, high = min(low, target), max(high, target)
+        pixels_per_unit = 360 / max(high - low, 0.01)
+        last_pixel = None
         for label, (day, value) in sorted(ends.items(), key=lambda item: item[1][1]):
-            shift = 0
-            if placed and value - placed[-1][0] < spread * 0.06:
-                shift = placed[-1][1] + 14
-            placed.append((value, shift))
+            pixel = value * pixels_per_unit
+            if last_pixel is not None and pixel < last_pixel + 16:
+                pixel = last_pixel + 16
+            last_pixel = pixel
             fig.add_annotation(x=day, y=value, text=f"{label} {value:.2f}", showarrow=False, xanchor="left",
-                               xshift=6, yshift=shift, font={"size": 12, "color": TEXT_COLOR})
+                               xshift=6, yshift=pixel - value * pixels_per_unit,
+                               font={"size": 12, "color": TEXT_COLOR})
     if target is not None and pd.notna(target):
         fig.add_hline(y=target, line={"color": PALETTE[0], "width": 1.5, "dash": "dash"},
                       annotation_text=f"目標價的位置 {target:.2f}", annotation_position="top left",
@@ -215,9 +220,9 @@ def compare_growth(growth, ticker, target=None, title=None, note=None):
     fig.update_yaxes(tickformat=".2f")
     fig.update_layout(hovermode="x unified")
     if note:
-        fig.add_annotation(text=note, xref="paper", yref="paper", x=0, y=-0.13, showarrow=False,
-                           xanchor="left", font={"size": 11, "color": MUTED_COLOR})
-        fig.update_layout(margin={"b": 80})
+        fig.add_annotation(text=note, xref="paper", yref="paper", x=0, y=-0.2, showarrow=False,
+                           xanchor="left", yanchor="top", font={"size": 11, "color": MUTED_COLOR})
+        fig.update_layout(margin={"b": 105})
     return fig
 
 
