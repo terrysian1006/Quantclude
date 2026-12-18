@@ -223,6 +223,14 @@ def _dates(text):
     return {f"{y}-{int(m):02d}-{int(d):02d}" for y, m, d in _DATE_IN_TEXT.findall(text or "")}
 
 
+def _canon(number):
+    """數字統一寫法再比：去掉千分位逗號和小數點後多餘的 0，所以 2090.00、2,090、2090 算同一個數。"""
+    number = number.replace(",", "")
+    if "." in number:
+        number = number.rstrip("0").rstrip(".")
+    return number
+
+
 def numbers_not_from_tools(answer, evidence):
     """結論裡出現、但工具結果裡沒有的數字（工具編號、年份這類不算）。
     日期先統一格式再比，2025/06/10 和 2025-06-10 算同一天；工具結果裡沒有的日期整個列出來。"""
@@ -240,9 +248,9 @@ def numbers_not_from_tools(answer, evidence):
     percents = set()                     # 有 % 的數字要和工具結果裡「有 % 的數字」對得上，不能拿「6 則」的 6 冒充 6%
     for token in _NUMBER_IN_TEXT.findall(evidence):
         clean = token.replace(",", "")
-        allowed |= {clean, clean.rstrip("%"), token}
+        allowed |= {clean, clean.rstrip("%"), token, _canon(clean.rstrip("%"))}
         if clean.endswith("%"):
-            percents.add(clean.rstrip("%").lstrip("-"))
+            percents.add(_canon(clean.rstrip("%").lstrip("-")))
     extra = []
     body = re.sub(r"\[(工具 \d+|你確認)\]", "", answer)
     for token in _NUMBER_IN_TEXT.findall(body):
@@ -250,12 +258,12 @@ def numbers_not_from_tools(answer, evidence):
         if not clean:
             continue
         if token.endswith("%"):
-            if clean.lstrip("-") not in percents:
+            if _canon(clean.lstrip("-")) not in percents:
                 extra.append(token)
             continue
         if clean in {"0", "1", "5", "12", "365"}:
             continue
-        if clean not in allowed and token.replace(",", "") not in allowed:
+        if clean not in allowed and token.replace(",", "") not in allowed and _canon(clean) not in allowed:
             extra.append(token)
     return extra_dates + extra
 
