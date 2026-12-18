@@ -458,6 +458,9 @@ def run(state, ask=None, planner=None):
         try:
             call = planner(state) if planner else parse_or_prose(reply, state)
             if call["action"] == "answer":
+                # 問題裡有網址、卻一個工具都沒用就回答：AI 根本沒讀到新聞（12/18 真的發生過：它說「已取得新聞內容」）
+                if not planner and state["tool_calls"] == 0 and _URL.search(state["question"]):
+                    raise ToolProblem("問題裡有新聞網址，但你還沒用任何工具，不能直接回答。請先用 fetch_article 抓這個網址的原文")
                 return finish(state, call["text"], ask=ask, use_ai=planner is None)
             args = check_call(call, state)
             if _same_as_last(state, call["tool"], args):
@@ -481,7 +484,8 @@ def run(state, ask=None, planner=None):
                                        "check": f"沒過：{note}，{retry_text}", "format": True,
                                        "format_note": f"第 {state['tool_calls'] + 1} 步：{note}"})
             else:
-                state["steps"].append({"tool": call.get("tool", "?"), "args": call.get("args", {}),
+                label = "（AI 沒用工具就想回答）" if call.get("action") == "answer" else call.get("tool", "?")
+                state["steps"].append({"tool": label, "args": call.get("args", {}),
                                        "reason": call.get("reason", ""), "check": f"沒過：{problem}"})
             if planner or state["problems"] > settings.AGENT_RETRIES:
                 return _stop(state, f"檢查沒過，重選之後還是沒過（{problem}）")
