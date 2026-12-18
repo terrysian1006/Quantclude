@@ -198,6 +198,7 @@ NEWS_BATCH_FILE = PROJECT_DIR / "data" / "target_price_news_batch.csv"
 AGENT_MAX_STEPS = 4        # 一次提問最多用幾個工具（貼網址：抓原文、讀新聞、驗證 = 3 步，留 1 步給 AI 補查）
 AGENT_RETRIES = 1          # 檢查沒過時，讓 AI 重選或重寫幾次
 AGENT_TEMPERATURE = 0.0    # 選工具要可以重現，溫度設 0
+CONCLUSION_MAX_TOKENS = 3000   # 「驗證一則新聞」的結論；1500 時曾經寫到一半就被切掉（想的字數也算在上限裡）
 AGENT_MAX_TOKENS = 3000    # gpt-oss 會先「想」再回答，想的字數也算在上限裡；1500 有時會想完就用光，回覆變成空白
 AGENT_BLANK_RETRIES = 2    # AI 回空白時自動再問幾次（不算犯錯）：空白是沒把答案放進回覆，不是選錯工具
 AGENT_DIRECT_GROQ = True   # 選工具時直接呼叫 Groq（不經過 aisuite），才看得到「結束原因」和 AI 內部想了多少；失敗會自動改回 aisuite

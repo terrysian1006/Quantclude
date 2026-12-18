@@ -205,7 +205,13 @@ def ai_conclusion(result, ask=None, feedback=None):
     if feedback:
         request += f"\n\n上一版的問題（程式檢查出來的）：{feedback}。請改正，只用【工具結果】裡的數字。"
     messages = [{"role": "system", "content": CONCLUSION_PROMPT}, {"role": "user", "content": request}]
-    return ask(messages, temperature=settings.TEMPERATURE, max_tokens=settings.MAX_TOKENS)
+    return ask(messages, temperature=settings.TEMPERATURE,
+               max_tokens=getattr(settings, "CONCLUSION_MAX_TOKENS", settings.MAX_TOKENS))
+
+
+def cut_off(answer):
+    """結論沒寫完：提示詞要求最後一行寫「非投資建議。」，沒有就代表寫到一半被切掉（或格式不對）。"""
+    return "非投資建議" not in (answer or "").strip()[-20:]
 
 
 # ---------------------------------------------------------------
@@ -319,9 +325,16 @@ def verify(claims, news_date, history=None, prices=None, url="", ask=None, downl
         else:
             try:
                 answer = ai_conclusion(result, ask)
+                problems = []
                 extra = numbers_not_from_tools(answer, evidence)
-                if extra:     # Reflection：數字不是來自工具，就把問題告訴 AI 重寫一次
-                    answer = ai_conclusion(result, ask, feedback=f"這些數字不在工具結果裡：{', '.join(extra)}")
+                if extra:
+                    problems.append(f"這些數字不在工具結果裡：{', '.join(extra)}")
+                if cut_off(answer):
+                    problems.append("上一版沒寫完，最後一行要寫「非投資建議。」")
+                if problems:  # Reflection：程式檢查出問題，就把問題告訴 AI 重寫一次
+                    answer = ai_conclusion(result, ask, feedback="；".join(problems))
+                if cut_off(answer):   # 重寫還是沒寫完：明白標出來，不要讓人以為這就是全部
+                    answer = answer.rstrip() + "\n\n**（AI 的說明沒寫完，請以下面的工具結果為準）**\n\n非投資建議。"
             except RuntimeError as error:
                 answer = f"**{error}**\n\n" + offline_conclusion(result)
         outputs.append({"result": result, "evidence": evidence, "answer": answer,
