@@ -421,6 +421,10 @@ def news_outcomes(news, prices, compare=None, as_of=None):
         for name in compare:
             other = prices.get(name)
             value = _return_between(other, entry_day, now_day) if has_entry and other is not None else np.nan
+            # 台股（像 0050）和這檔股票同一個交易所，應該有同一天的股價。Yahoo 偶爾晚一天更新，
+            # 這時候不要偷偷算到前一天（兩邊算到不同天就不公平），改成「沒有資料」
+            if pd.notna(value) and str(name)[:4].isdigit() and other.index[-1] < now_day:
+                value = np.nan
             record[f"同一天買{name}"] = value
             record[f"比{name}多"] = record["到今天報酬"] - value if pd.notna(value) else np.nan
         record["標題"] = row.headline if isinstance(row.headline, str) else ""

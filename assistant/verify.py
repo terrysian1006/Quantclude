@@ -161,7 +161,8 @@ def evidence_lines(result):
     if result.get("entry_day"):
         lines.append(f"新聞隔天（{result['entry_day']}）開盤價 {result['entry_price']:.2f}；股價算到 {result['now_day']}，收盤價 {result['now_price']:.2f}")
         lines.append(f"新聞隔天開盤買，到 {result['now_day']} 的報酬 {_pct(result['return_to_date'])}（還原價，沒扣成本）；"
-                     f"同一天買 {settings.BENCHMARK} 是 {_pct(result['bench_return'])}")
+                     + (f"同一天買 {settings.BENCHMARK} 是 {_pct(result['bench_return'])}" if pd.notna(result.get("bench_return", np.nan))
+                        else f"{settings.BENCHMARK} 還沒有 {result['now_day']} 的股價，這次沒辦法和 {settings.BENCHMARK} 比"))
         lines.append(f"到 {result['now_day']}：{_gap_text(result['gap'], '現在股價')}")
         if result.get("hit_day"):
             lines.append(f"這則的目標價在 {result['hit_day']} 收盤碰到，新聞後 {result['hit_days']:.0f} 天")
@@ -175,9 +176,13 @@ def evidence_lines(result):
     if "matured" in result:
         lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則中，新聞已經過了一年（滿一年）的 {result['matured']} 則，"
                      f"其中 {result['reached']} 則在一年內碰到目標價；還沒滿一年的 {result['not_matured']} 則，其中已經碰到的 {result['young_reached']} 則")
-        lines.append(f"{result['broker']} 過去的新聞，隔天開盤買到今天平均報酬 {_pct(result['past_avg_return'])}，"
-                     f"同一天買 {settings.BENCHMARK} 平均 {_pct(result['past_avg_bench'])}，"
-                     f"{result['past_with_target']} 則裡有 {result['past_beat_bench']} 則比 {settings.BENCHMARK} 多")
+        if pd.notna(result.get("past_avg_bench", np.nan)):
+            lines.append(f"{result['broker']} 過去的新聞，隔天開盤買到今天平均報酬 {_pct(result['past_avg_return'])}，"
+                         f"同一天買 {settings.BENCHMARK} 平均 {_pct(result['past_avg_bench'])}，"
+                         f"{result['past_with_target']} 則裡有 {result['past_beat_bench']} 則比 {settings.BENCHMARK} 多")
+        else:
+            lines.append(f"{result['broker']} 過去的新聞，隔天開盤買到今天平均報酬 {_pct(result['past_avg_return'])}；"
+                         f"{settings.BENCHMARK} 還沒有最新一天的股價，這次沒辦法和 {settings.BENCHMARK} 比")
     return [f"[工具 {n}] {line}" for n, line in enumerate(lines, 1)]
 
 
@@ -305,7 +310,9 @@ def quanclusion(result, answer, evidence):
     claim_old = result.get("matured_claim")
     return [
         ("數字都來自工具", "是" if not extra else "否", "說明裡的數字都在工具結果裡" if not extra else f"工具結果裡沒有：{', '.join(extra)}"),
-        ("有和 0050 比", "是" if pd.notna(result.get("bench_return", np.nan)) else "否", f"同一天開盤買 {settings.BENCHMARK}，算到同一天"),
+        ("有和 0050 比", "是" if pd.notna(result.get("bench_return", np.nan)) else "否",
+         f"同一天開盤買 {settings.BENCHMARK}，算到同一天" if pd.notna(result.get("bench_return", np.nan))
+         else f"{settings.BENCHMARK} 還沒有 {result.get('now_day', '')} 的股價（Yahoo 有時晚一天更新），這次沒辦法比"),
         ("樣本有幾則", "是" if matured >= settings.MIN_SAMPLE else "少",
          f"這家券商過去滿一年的 {matured} 則、還沒滿一年的 {result.get('not_matured', 0)} 則（少於 {settings.MIN_SAMPLE} 則只能當參考）"),
         ("報酬有沒有扣成本", "注意", "沒有扣手續費和證交稅；用還原價，股息有算進去"),
