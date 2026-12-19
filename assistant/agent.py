@@ -634,12 +634,15 @@ def fallback_answer(state, note=""):
 def checklist(state):
     """Quanclusion 檢查表：A 自己的幾項，加上驗證一則說法時原本的那幾項。"""
     text = state.get("answer", "")
-    extra = verifier.numbers_not_from_tools(text, "\n".join(state["evidence"]) + "\n" + state["question"])
-    problems += verifier.direction_problems(text, evidence)
+    evidence = "\n".join(state["evidence"]) + "\n" + state["question"]
+    extra = verifier.numbers_not_from_tools(text, evidence)
+    reversed_ = verifier.direction_problems(text, evidence)
     words = overclaim_words(own_text(state, text))
     used = [s for s in state["steps"] if s.get("ran")]
     items = [
-        ("數字都來自工具", "是" if not extra else "否", "說明裡的數字都在工具結果裡" if not extra else f"工具結果裡沒有：{', '.join(extra)}"),
+        ("數字都來自工具", "是" if not (extra or reversed_) else "否",
+         "說明裡的數字都在工具結果裡" if not (extra or reversed_)
+         else "；".join(([f"工具結果裡沒有：{', '.join(extra)}"] if extra else []) + reversed_)),
         ("沒有誇大或預測的用詞", "是" if not words else "否", "沒有" if not words else f"出現：{', '.join(words)}"),
         ("用了哪些工具", f"{len(used)} 步", "、".join(TOOLS[s["tool"]]["label"] for s in used) or "沒有用工具"),
         ("怎麼結束的", "注意" if state["status"] != "done" or "沒" in state["stop_reason"] else "是", state["stop_reason"]),

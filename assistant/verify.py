@@ -309,7 +309,8 @@ def direction_problems(answer, evidence):
     """「目標價比股價高 64.7%」被寫成「股價比目標價低 64.7%」：數字在工具結果裡，意思卻反了（12/18、12/19 都發生過）。"""
     above = {_canon(n) for n in _TARGET_ABOVE.findall(evidence or "")}
     wrong = [n for n in _PRICE_BELOW.findall(answer or "") if _canon(n) in above]
-    return [f"把「目標價比股價高 {n}%」寫反成「股價比目標價低 {n}%」，要用工具結果裡「股價比目標價低」那個數字" for n in wrong]
+    # 說明的寫法刻意避開「股價…比目標價低 n%」，不然這句話被放進備用回答時，又會被自己抓到
+    return [f"方向寫反：工具說目標價比股價高 {n}%，回答卻寫成股價低於目標價 {n}%；要說股價低多少，請用工具結果裡「換個方向說」那個數字" for n in wrong]
 
 
 OVERCLAIM_WORDS = ["很準", "不準", "有效", "值得跟", "可以跟", "建議買", "建議賣", "穩賺", "一定", "會漲", "會跌"]
