@@ -234,6 +234,9 @@ _NUMBER_IN_TEXT = re.compile(r"-?\d[\d,]*\.?\d*%?")
 _DATE_IN_TEXT = re.compile(r"(20\d\d)\s*[-‐‑‒–—−/.年]\s*(\d{1,2})\s*[-‐‑‒–—−/.月]\s*(\d{1,2})\s*日?")
 
 
+_SHORT_DATE = re.compile(r"(?<![\d.])(1[0-2]|0?[1-9])\s*[-‐‑‒–—−/月]\s*(3[01]|[12]\d|0?[1-9])\s*日?(?![\d.%])")
+
+
 def _dates(text):
     """把 2025/6/10、2025年6月10日、2025-06-10 都換成 2025-06-10。"""
     return {f"{y}-{int(m):02d}-{int(d):02d}" for y, m, d in _DATE_IN_TEXT.findall(text or "")}
@@ -259,6 +262,13 @@ def numbers_not_from_tools(answer, evidence):
             extra_dates.append(day)
         return " "
     answer = _DATE_IN_TEXT.sub(drop_date, answer or "")
+    # 沒寫年份的日期（12-18、12/18、12月18日）：月和日和工具結果裡某一天一樣才算日期，不然當成一般數字照樣檢查
+    # （12/18 真的發生過：AI 寫「12-18」，程式把它拆成 12 和 -18，說 -18 不在工具結果裡）
+    known_month_days = {day[5:] for day in known_dates}
+    def drop_short_date(match):
+        m, d = match.groups()
+        return " " if f"{int(m):02d}-{int(d):02d}" in known_month_days else match.group(0)
+    answer = _SHORT_DATE.sub(drop_short_date, answer)
     evidence = _DATE_IN_TEXT.sub(" ", evidence or "")
     allowed = {settings.BENCHMARK}
     percents = set()                     # 有 % 的數字要和工具結果裡「有 % 的數字」對得上，不能拿「6 則」的 6 冒充 6%
