@@ -9,7 +9,7 @@
 
 主要用法：
     kb = build()                     # 讀檔、切段、建向量
-    results = kb.search("什麼是 t 值")  # 回傳 [(段落, 分數), ...]
+    results = kb.search("什麼是標題拼接")  # 回傳 [(段落, 分數), ...]
 """
 import json
 import re
@@ -27,7 +27,7 @@ class Chunk:
     """知識庫裡的一段文字。"""
     source: str    # 檔名，例如 01_glossary.md 或 results/TARGET_PRICE_REPORT.md
     title: str     # 檔案的大標題（第一個 # 標題）
-    heading: str   # 這段所在的標題路徑，例如「t 值 > Newey-West t 值」
+    heading: str   # 這段所在的標題路徑，例如「目標價新聞 > 標題拼接」
     text: str      # 內文
 
     def label(self):
