@@ -558,6 +558,7 @@ def answer_problems(state, text):
     extra = verifier.numbers_not_from_tools(text, evidence)
     if extra:
         problems.append(f"這些數字不在工具結果裡：{', '.join(extra)}")
+    problems += verifier.direction_problems(text, evidence)
     words = overclaim_words(own_text(state, text))
     if words:
         problems.append(f"出現誇大或預測的用詞：{', '.join(words)}")
@@ -634,6 +635,7 @@ def checklist(state):
     """Quanclusion 檢查表：A 自己的幾項，加上驗證一則說法時原本的那幾項。"""
     text = state.get("answer", "")
     extra = verifier.numbers_not_from_tools(text, "\n".join(state["evidence"]) + "\n" + state["question"])
+    problems += verifier.direction_problems(text, evidence)
     words = overclaim_words(own_text(state, text))
     used = [s for s in state["steps"] if s.get("ran")]
     items = [

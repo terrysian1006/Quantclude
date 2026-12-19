@@ -146,7 +146,9 @@ def _gap_text(gap, price_word):
     if gap is None or pd.isna(gap):
         return f"目標價和{price_word}的差距沒有資料"
     if gap >= 0:
-        return f"目標價比{price_word}高 {gap:.1%}（股價要再漲 {gap:.1%} 才會碰到目標價）"
+        below = gap / (1 + gap)         # 同一個差距換個方向說：股價比目標價低幾 %
+        return (f"目標價比{price_word}高 {gap:.1%}（股價要再漲 {gap:.1%} 才會碰到目標價）；"
+                f"換個方向說，{price_word}比目標價低 {below:.1%}")
     return f"{price_word}已經比目標價高（目標價比{price_word}低 {-gap:.1%}）"
 
 
@@ -299,17 +301,31 @@ def numbers_not_from_tools(answer, evidence):
     return extra_dates + extra
 
 
+_PRICE_BELOW = re.compile(r"股價[^。，；\n]{0,8}比目標價(?:還|仍)?低[約大概]*\s*([\d.]+)\s*%")
+_TARGET_ABOVE = re.compile(r"目標價比[^。，；\n]{0,6}高 ([\d.]+)%")
+
+
+def direction_problems(answer, evidence):
+    """「目標價比股價高 64.7%」被寫成「股價比目標價低 64.7%」：數字在工具結果裡，意思卻反了（12/18、12/19 都發生過）。"""
+    above = {_canon(n) for n in _TARGET_ABOVE.findall(evidence or "")}
+    wrong = [n for n in _PRICE_BELOW.findall(answer or "") if _canon(n) in above]
+    return [f"把「目標價比股價高 {n}%」寫反成「股價比目標價低 {n}%」，要用工具結果裡「股價比目標價低」那個數字" for n in wrong]
+
+
 OVERCLAIM_WORDS = ["很準", "不準", "有效", "值得跟", "可以跟", "建議買", "建議賣", "穩賺", "一定", "會漲", "會跌"]
 
 
 def quanclusion(result, answer, evidence):
     """可信度檢查表：每一項由程式判斷，回傳 [(項目, 結果, 說明)]。"""
     extra = numbers_not_from_tools(answer, evidence)
+    reversed_ = direction_problems(answer, evidence)
     matured = result.get("matured", 0)
     overclaim = [w for w in OVERCLAIM_WORDS if w in answer.replace("準不準", "")]   # 「不判斷準不準」是保留的說法，不算
     claim_old = result.get("matured_claim")
     return [
-        ("數字都來自工具", "是" if not extra else "否", "說明裡的數字都在工具結果裡" if not extra else f"工具結果裡沒有：{', '.join(extra)}"),
+        ("數字都來自工具", "是" if not (extra or reversed_) else "否",
+         "說明裡的數字都在工具結果裡" if not (extra or reversed_)
+         else "；".join(([f"工具結果裡沒有：{', '.join(extra)}"] if extra else []) + reversed_)),
         ("有和 0050 比", "是" if pd.notna(result.get("bench_return", np.nan)) else "否",
          f"同一天開盤買 {settings.BENCHMARK}，算到同一天" if pd.notna(result.get("bench_return", np.nan))
          else f"{settings.BENCHMARK} 還沒有 {result.get('now_day', '')} 的股價（Yahoo 有時晚一天更新），這次沒辦法比"),
@@ -356,6 +372,7 @@ def verify(claims, news_date, history=None, prices=None, url="", ask=None, downl
                 extra = numbers_not_from_tools(answer, evidence)
                 if extra:
                     problems.append(f"這些數字不在工具結果裡：{', '.join(extra)}")
+                problems += direction_problems(answer, evidence)
                 if cut_off(answer):
                     problems.append("上一版沒寫完，最後一行要寫「非投資建議。」")
                 if problems:  # Reflection：程式檢查出問題，就把問題告訴 AI 重寫一次
