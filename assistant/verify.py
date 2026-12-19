@@ -177,11 +177,11 @@ def evidence_lines(result):
         lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則中，新聞已經過了一年（滿一年）的 {result['matured']} 則，"
                      f"其中 {result['reached']} 則在一年內碰到目標價；還沒滿一年的 {result['not_matured']} 則，其中已經碰到的 {result['young_reached']} 則")
         if pd.notna(result.get("past_avg_bench", np.nan)):
-            lines.append(f"{result['broker']} 過去的新聞，每則都在新聞隔天開盤買、一直放到 {result.get('now_day', '今天')}，平均報酬 {_pct(result['past_avg_return'])}（不是隔天一天的報酬），"
+            lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則新聞，每則都在新聞隔天開盤買、一直放到 {result.get('now_day', '今天')}，平均報酬 {_pct(result['past_avg_return'])}（不是隔天一天的報酬），"
                          f"同一天買 {settings.BENCHMARK} 平均 {_pct(result['past_avg_bench'])}，"
                          f"{result['past_with_target']} 則裡有 {result['past_beat_bench']} 則比 {settings.BENCHMARK} 多")
         else:
-            lines.append(f"{result['broker']} 過去的新聞，每則都在新聞隔天開盤買、一直放到 {result.get('now_day', '今天')}，平均報酬 {_pct(result['past_avg_return'])}（不是隔天一天的報酬）；"
+            lines.append(f"{result['broker']} 過去有目標價的 {result['past_with_target']} 則新聞，每則都在新聞隔天開盤買、一直放到 {result.get('now_day', '今天')}，平均報酬 {_pct(result['past_avg_return'])}（不是隔天一天的報酬）；"
                          f"{settings.BENCHMARK} 還沒有最新一天的股價，這次沒辦法和 {settings.BENCHMARK} 比")
     return [f"[工具 {n}] {line}" for n, line in enumerate(lines, 1)]
 
