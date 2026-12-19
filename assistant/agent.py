@@ -287,7 +287,7 @@ def tool_verify_claim(args, state):
         if not claim.get("ticker") or not claim.get("broker") or not claim.get("target_price"):
             continue
         if verifier.is_usd(claim):                 # 美元（ADR）目標價不能和台股股價比
-            lines.append(verifier.USD_SKIP_NOTE)
+            lines.append(f"{verifier.USD_SKIP_NOTE}（這列是美元目標價 {float(claim['target_price']):g}；其他列的目標價是台幣，照常驗證）")
             continue
         prices = verifier.get_prices([str(claim["ticker"])] + sorted(state["history"]["ticker"].astype(str).unique()))
         result = verifier.run_tools(claim, state["news_date"], state["history"], prices, url=state.get("url", ""))
